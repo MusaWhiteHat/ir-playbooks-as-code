@@ -1,0 +1,59 @@
+playbook_id: PB-002
+name: Ransomware - Active Encryption Detected
+version: 1.0
+owner: SOC Tier 3 / IR Lead
+severity_default: critical
+mitre_techniques:
+  - T1486  # Data Encrypted for Impact
+
+trigger:
+  source: edr_alert
+  description: EDR detects mass file modification/encryption behavior on an endpoint
+
+steps:
+  - id: 1
+    name: Isolate host
+    type: automated
+    action: isolate_host
+    description: Immediately isolate the affected endpoint from the network via EDR
+    requires_approval: false
+    notes: >
+      No approval gate on isolation itself — the cost of a false positive
+      (brief network isolation) is far lower than the cost of delay during
+      active ransomware.
+
+  - id: 2
+    name: Identify patient zero and lateral movement
+    type: manual
+    description: Review EDR process tree and network logs to find initial access point and any lateral spread
+
+  - id: 3
+    name: Isolate additional affected hosts
+    type: automated
+    action: isolate_host
+    description: Extend isolation to any additional hosts showing related IOCs
+    requires_approval: false
+
+  - id: 4
+    name: Preserve evidence
+    type: manual
+    description: Snapshot/image affected systems before any remediation for forensic analysis and potential law enforcement involvement
+
+  - id: 5
+    name: Notify stakeholders
+    type: manual
+    description: Activate incident bridge; notify leadership, legal, and if applicable, cyber insurance carrier
+    required_fields:
+      - notification_timestamp
+      - stakeholders_notified
+
+  - id: 6
+    name: Assess backup integrity
+    type: manual
+    description: Verify backups are unaffected and immutable before considering restoration
+    escalate_if: "backups show signs of tampering or are also encrypted"
+
+post_incident:
+  - Full forensic timeline reconstruction
+  - Review of how initial access was gained; patch/detection gap remediation
+  - Tabletop review of response timing against this playbook

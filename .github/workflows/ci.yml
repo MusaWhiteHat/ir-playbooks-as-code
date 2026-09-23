@@ -1,0 +1,50 @@
+name: IR Playbook CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate-playbooks:
+    name: Validate playbook schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - run: python3 tests/test_playbook_schema.py
+
+  test-automation-scripts:
+    name: Dry-run all automation scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dry-run block_ioc.py
+        run: |
+          python3 scripts/block_ioc.py \
+            --type domain --value ci-test-example.invalid \
+            --operator ci-pipeline
+      - name: Confirm --live is blocked without explicit integration
+        run: |
+          if python3 scripts/block_ioc.py --type domain --value x --operator ci --live; then
+            echo "::error::--live should not succeed without a wired integration"
+            exit 1
+          fi
+
+  secret-scan:
+    name: Scan for leaked secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

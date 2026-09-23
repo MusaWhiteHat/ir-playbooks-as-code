@@ -1,0 +1,67 @@
+playbook_id: PB-001
+name: Phishing Email - User Reported
+version: 1.3
+owner: SOC Tier 2
+severity_default: medium
+mitre_techniques:
+  - T1566.001  # Spearphishing Attachment
+  - T1566.002  # Spearphishing Link
+
+trigger:
+  source: user_report
+  description: End user reports a suspicious email via the "Report Phishing" button
+
+steps:
+  - id: 1
+    name: Triage
+    type: manual
+    description: >
+      Review reported email headers, sender domain, and attachment/link.
+      Check sender against known-bad infra (VirusTotal, urlscan.io).
+    escalate_if: "sender domain matches known threat actor infra OR attachment is executable"
+
+  - id: 2
+    name: Check for prior deliveries
+    type: automated
+    action: query_mail_gateway
+    description: Search mail gateway logs for other recipients of the same message (by hash or message-id)
+    params:
+      lookback_hours: 72
+
+  - id: 3
+    name: Contain - purge from mailboxes
+    type: automated
+    action: purge_email
+    description: Remove the message from all recipient mailboxes if not yet actioned by the user
+    requires_approval: true
+    approval_role: soc_lead
+
+  - id: 4
+    name: Contain - block indicators
+    type: automated
+    action: block_ioc
+    description: Add sender domain/URL/attachment hash to email gateway and EDR blocklists
+    params:
+      ioc_types: [domain, url, file_hash]
+
+  - id: 5
+    name: Check for compromise
+    type: manual
+    description: >
+      If any recipient clicked the link or opened the attachment, check
+      EDR for suspicious process execution and check identity provider
+      for anomalous logins from that account.
+    escalate_if: "evidence of code execution OR anomalous login detected"
+
+  - id: 6
+    name: Close out
+    type: manual
+    description: Document findings, update ticket, notify affected users
+    required_fields:
+      - indicators_blocked
+      - recipients_affected
+      - root_cause
+
+post_incident:
+  - Update detection rules if this technique bypassed existing controls
+  - Add sender/domain to long-term threat intel blocklist if confirmed malicious
