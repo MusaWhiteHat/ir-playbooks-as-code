@@ -1,3 +1,4 @@
+[![IR Playbook CI](https://github.com/MusaWhiteHat/ir-playbooks-as-code/actions/workflows/ci.yml/badge.svg)](https://github.com/MusaWhiteHat/ir-playbooks-as-code/actions/workflows/ci.yml)
 # Incident Response Playbooks-as-Code
 
 Version-controlled SOC runbooks with tested automation, instead of static
