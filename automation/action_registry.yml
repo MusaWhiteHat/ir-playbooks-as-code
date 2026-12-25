@@ -1,0 +1,71 @@
+schema_version: 1
+actions:
+  block_ioc:
+    description: Block one indicator through the configured security tooling.
+    execution: local
+    script: scripts/block_ioc.py
+    implementation_status: dry_run_only
+    runtime_inputs:
+      - indicator_type
+      - indicator_value
+    parameters:
+      type: object
+      additionalProperties: false
+      required:
+        - ioc_types
+      properties:
+        ioc_types:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum: [domain, url, file_hash, ip]
+
+  isolate_host:
+    description: Isolate an endpoint through the configured EDR platform.
+    execution: external
+    integration: edr
+    implementation_status: external_configuration_required
+    runtime_inputs:
+      - host_id
+    parameters:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+
+  purge_email:
+    description: Purge a confirmed malicious message from recipient mailboxes.
+    execution: external
+    integration: mail_gateway
+    implementation_status: external_configuration_required
+    approval_required: true
+    approval_role: soc_lead
+    runtime_inputs:
+      - message_id
+      - recipient_ids
+    parameters:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+  query_mail_gateway:
+    description: Search mail gateway logs for other deliveries of a message.
+    execution: external
+    integration: mail_gateway
+    implementation_status: external_configuration_required
+    runtime_inputs:
+      - message_id_or_hash
+    parameters:
+      type: object
+      additionalProperties: false
+      required:
+        - lookback_hours
+      properties:
+        lookback_hours:
+          type: integer
+          minimum: 1
+          maximum: 720
