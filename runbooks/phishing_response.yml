@@ -1,11 +1,14 @@
+schema_version: 1
 playbook_id: PB-001
 name: Phishing Email - User Reported
-version: 1.3
+version: "1.4.0"
 owner: SOC Tier 2
 severity_default: medium
 mitre_techniques:
-  - T1566.001  # Spearphishing Attachment
-  - T1566.002  # Spearphishing Link
+  - id: T1566.001
+    name: Spearphishing Attachment
+  - id: T1566.002
+    name: Spearphishing Link
 
 trigger:
   source: user_report
@@ -16,52 +19,134 @@ steps:
     name: Triage
     type: manual
     description: >
-      Review reported email headers, sender domain, and attachment/link.
-      Check sender against known-bad infra (VirusTotal, urlscan.io).
-    escalate_if: "sender domain matches known threat actor infra OR attachment is executable"
+      Review the original message, full headers, sender domain, attachments,
+      and URLs. Check sender infrastructure and indicators against approved
+      threat-intelligence sources without detonating unsafe content on a
+      production system.
+    decision_if: >
+      Continue to containment only when the message is confirmed malicious or
+      compromise is suspected; otherwise document the false-positive rationale
+      and request SOC lead approval to close.
+    evidence:
+      - Original message and full headers
+      - Message ID and attachment hashes or URLs
+      - Reporter and recipient identifiers
+      - Triage findings and analyst timestamps
+    completion_criteria:
+      - Maliciousness decision and rationale recorded
 
   - id: 2
     name: Check for prior deliveries
     type: automated
     action: query_mail_gateway
-    description: Search mail gateway logs for other recipients of the same message (by hash or message-id)
+    description: Search mail gateway logs for other recipients of the same message by hash or message ID.
     params:
       lookback_hours: 72
+    on_failure: >
+      Do not treat missing automation output as evidence of no exposure.
+      Escalate to the SOC lead and perform a manual gateway log review.
+    evidence:
+      - Gateway query parameters and timestamps
+      - Complete recipient and delivery result set
 
   - id: 3
     name: Contain - purge from mailboxes
     type: automated
     action: purge_email
-    description: Remove the message from all recipient mailboxes if not yet actioned by the user
+    description: Remove the confirmed malicious message from recipient mailboxes through the configured mail gateway.
     requires_approval: true
     approval_role: soc_lead
+    decision_if: Purge only after maliciousness, message identity, and recipient scope are verified.
+    rollback_if: >
+      If legitimate mail is purged, stop the action, restore messages from
+      quarantine or backup where possible, and notify affected users and the
+      SOC lead.
+    evidence:
+      - Named approval and approval timestamp
+      - Verified message ID and recipient scope
+      - Per-mailbox purge results and failures
 
   - id: 4
     name: Contain - block indicators
     type: automated
     action: block_ioc
-    description: Add sender domain/URL/attachment hash to email gateway and EDR blocklists
+    description: Add confirmed sender domain, URL, IP, or attachment hash indicators to approved email gateway and EDR blocklists.
     params:
-      ioc_types: [domain, url, file_hash]
+      ioc_types: [domain, url, file_hash, ip]
+    notes: >
+      The template's local script is dry-run only. A production executor must
+      use a separately reviewed and tested integration for each target control.
+    rollback_if: >
+      Remove an indicator only through change control when it is confirmed to
+      disrupt legitimate business and the SOC lead approves removal.
+    evidence:
+      - Indicator values, types, sources, and confidence
+      - Target controls and per-control block results
+      - Audit run ID and approving analyst where required
 
   - id: 5
     name: Check for compromise
     type: manual
     description: >
-      If any recipient clicked the link or opened the attachment, check
-      EDR for suspicious process execution and check identity provider
-      for anomalous logins from that account.
-    escalate_if: "evidence of code execution OR anomalous login detected"
+      For every recipient who clicked a link, opened an attachment, or entered
+      credentials, review EDR process execution, network connections, mailbox
+      rules, and identity-provider sign-ins. Preserve relevant logs before
+      remediation.
+    escalate_if: "Evidence of code execution, credential exposure, session theft, or anomalous login is detected"
+    evidence:
+      - Click, attachment-execution, and credential-entry scope
+      - EDR, network, mailbox, and identity-provider findings
+      - Affected user, endpoint, session, and timestamp details
 
   - id: 6
+    name: Respond to suspected compromise
+    type: manual
+    description: >
+      When compromise is suspected, isolate affected endpoints through the
+      approved EDR process, reset exposed credentials, revoke active sessions
+      and tokens, and remove malicious mailbox rules or forwarding. Preserve
+      evidence before destructive remediation.
+    decision_if: >
+      Escalate to the IR lead and expand scope when endpoint isolation,
+      credential resets, or session revocation reveals additional affected
+      users or systems.
+    rollback_if: >
+      Restore network access only after the IR lead confirms containment,
+      credential remediation, and enhanced monitoring are in place.
+    evidence:
+      - Endpoint isolation and network-restoration records
+      - Credential reset and session/token revocation results
+      - Mailbox-rule changes and remaining failures
+    completion_criteria:
+      - All identified compromised identities and endpoints contained
+      - Residual access and remediation failures escalated
+
+  - id: 7
+    name: Monitor and recover
+    type: manual
+    description: >
+      Monitor affected identities and endpoints for recurrence during a
+      risk-based monitoring period. Restore normal access gradually and
+      confirm that users can work without the malicious message or indicators.
+    completion_criteria:
+      - No related suspicious activity during the monitoring period
+      - Normal access restored or exceptions documented
+      - Affected users notified of relevant safety steps
+
+  - id: 8
     name: Close out
     type: manual
-    description: Document findings, update ticket, notify affected users
+    description: Document findings, update the ticket, notify affected users, and obtain SOC lead closure approval.
     required_fields:
+      - incident_id
       - indicators_blocked
       - recipients_affected
       - root_cause
+      - credentials_reset
+      - sessions_revoked
+      - residual_risk
 
 post_incident:
   - Update detection rules if this technique bypassed existing controls
-  - Add sender/domain to long-term threat intel blocklist if confirmed malicious
+  - Add confirmed malicious indicators to long-term threat intelligence with expiry and review dates
+  - Review whether credential, session, endpoint, and mailbox responses covered the full affected scope

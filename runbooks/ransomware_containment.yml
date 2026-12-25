@@ -1,10 +1,12 @@
+schema_version: 1
 playbook_id: PB-002
 name: Ransomware - Active Encryption Detected
-version: 1.0
+version: "1.1.0"
 owner: SOC Tier 3 / IR Lead
 severity_default: critical
 mitre_techniques:
-  - T1486  # Data Encrypted for Impact
+  - id: T1486
+    name: Data Encrypted for Impact
 
 trigger:
   source: edr_alert
@@ -15,45 +17,150 @@ steps:
     name: Isolate host
     type: automated
     action: isolate_host
-    description: Immediately isolate the affected endpoint from the network via EDR
+    description: Immediately isolate the affected endpoint from the network via the configured EDR.
     requires_approval: false
     notes: >
-      No approval gate on isolation itself — the cost of a false positive
-      (brief network isolation) is far lower than the cost of delay during
-      active ransomware.
+      No approval gate applies to isolation itself because delay during active
+      encryption increases impact. The registry still requires a configured and
+      tested external EDR integration before this template can take action.
+    on_failure: >
+      Escalate immediately and use approved manual network segmentation or
+      switch-port isolation; do not assume the endpoint is contained.
+    rollback_if: >
+      Reconnect the endpoint only after the IR lead confirms containment,
+      eradication, and monitoring are in place.
+    evidence:
+      - Host identifier and isolation timestamp
+      - EDR command result and confirming analyst
+      - Network-connectivity verification
 
   - id: 2
-    name: Identify patient zero and lateral movement
+    name: Preserve evidence
     type: manual
-    description: Review EDR process tree and network logs to find initial access point and any lateral spread
+    description: >
+      After isolation, capture volatile data where safe and snapshot or image
+      affected systems before remediation. Record chain of custody and avoid
+      powering off, rebuilding, or running cleanup tools on original evidence.
+    evidence:
+      - Forensic images, memory captures, and relevant logs
+      - Acquisition timestamps, tools, hashes, and analyst identities
+      - Chain-of-custody transfers and storage locations
+    completion_criteria:
+      - Evidence integrity verified and custody documented
+      - Forensic requirements confirmed with the IR lead
 
   - id: 3
+    name: Identify patient zero and lateral movement
+    type: manual
+    description: >
+      Review EDR process trees, authentication logs, email evidence, and network
+      logs to find the initial access point, execution timeline, and any
+      lateral spread. Maintain a scoped list of affected hosts and identities.
+    evidence:
+      - Initial-access vector and forensic timeline
+      - Affected host, identity, and network scope
+      - Indicators and queries used to find additional systems
+
+  - id: 4
     name: Isolate additional affected hosts
     type: automated
     action: isolate_host
-    description: Extend isolation to any additional hosts showing related IOCs
+    description: Extend isolation to additional hosts showing related indicators or confirmed lateral movement.
     requires_approval: false
-
-  - id: 4
-    name: Preserve evidence
-    type: manual
-    description: Snapshot/image affected systems before any remediation for forensic analysis and potential law enforcement involvement
+    on_failure: Use approved manual network containment and escalate every failed isolation.
+    rollback_if: Reconnect each host only with IR lead approval after eradication and validation.
+    evidence:
+      - Reason and evidence for each added host
+      - Per-host isolation results and failures
+      - Updated affected-scope record
 
   - id: 5
     name: Notify stakeholders
     type: manual
-    description: Activate incident bridge; notify leadership, legal, and if applicable, cyber insurance carrier
+    description: Activate the incident bridge and notify leadership, legal, privacy, communications, and cyber insurance contacts as applicable.
     required_fields:
       - notification_timestamp
       - stakeholders_notified
+      - incident_commander
+      - next_update_time
+    evidence:
+      - Notifications, decisions, and legal or regulatory guidance
+      - Incident bridge records and action-item owners
 
   - id: 6
     name: Assess backup integrity
     type: manual
-    description: Verify backups are unaffected and immutable before considering restoration
-    escalate_if: "backups show signs of tampering or are also encrypted"
+    description: Verify that backups are unaffected, immutable, restorable, and separated from compromised identity and network paths.
+    decision_if: >
+      Consider restoration only after backup integrity and the containment scope
+      are independently verified; otherwise escalate and identify clean recovery
+      sources.
+    escalate_if: "Backups show signs of tampering, encryption, deletion, or compromised administrative access"
+    evidence:
+      - Backup catalog, immutability, and access-control review
+      - Restore-test results and clean recovery-point identifiers
+
+  - id: 7
+    name: Eradicate persistence and secure identities
+    type: manual
+    description: >
+      Remove persistence and malicious tooling, close the initial-access path,
+      patch exploited systems, and reset potentially compromised credentials
+      and tokens. Coordinate destructive changes with forensics and system
+      owners.
+    requires_approval: true
+    approval_role: ir_lead
+    rollback_if: >
+      Stop and revert unsafe changes through change control if eradication
+      disrupts critical operations or destroys required evidence.
+    evidence:
+      - Persistence and initial-access removal results
+      - Credential, token, patch, and configuration changes
+      - Rescan results and remaining exceptions
+    completion_criteria:
+      - No known persistence or uncontained initial-access path remains
+      - Affected identities secured and exceptions escalated
+
+  - id: 8
+    name: Restore and recover
+    type: manual
+    description: Restore systems in controlled stages from verified clean recovery points, beginning with explicitly prioritized business services.
+    requires_approval: true
+    approval_role: ir_lead
+    decision_if: >
+      Begin restoration only when containment, eradication, backup integrity,
+      and business priorities are confirmed; otherwise keep systems isolated
+      and escalate to the incident commander.
+    rollback_if: >
+      Stop restoration and re-isolate affected systems if encryption,
+      suspicious activity, or evidence of reinfection recurs.
+    required_fields:
+      - backup_ids
+      - restoration_started
+      - restoration_completed
+      - business_service_validation
+      - ir_lead_approval
+    evidence:
+      - Restoration logs, recovery points, and system-owner validation
+      - Security-tool health and post-restoration scan results
+    completion_criteria:
+      - Prioritized services restored and validated
+      - Security controls healthy and residual exceptions documented
+
+  - id: 9
+    name: Monitor and close
+    type: manual
+    description: >
+      Monitor recovered systems and identities for recurrence during a
+      risk-based period, maintain heightened logging, and document residual
+      risk before requesting IR lead closure.
+    completion_criteria:
+      - No related recurrence during the monitoring period
+      - Forensic timeline and response actions documented
+      - Residual risk accepted by the IR lead and business owner
 
 post_incident:
-  - Full forensic timeline reconstruction
-  - Review of how initial access was gained; patch/detection gap remediation
-  - Tabletop review of response timing against this playbook
+  - Complete forensic timeline reconstruction and preserve chain-of-custody records
+  - Review initial access and remediate patch, identity, segmentation, and detection gaps
+  - Test restoration assumptions and response timing in a tabletop exercise
+  - Track legal, regulatory, insurance, and notification obligations to completion

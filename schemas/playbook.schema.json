@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Incident response playbook",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "playbook_id",
+    "name",
+    "version",
+    "owner",
+    "severity_default",
+    "mitre_techniques",
+    "trigger",
+    "steps",
+    "post_incident"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "playbook_id": {
+      "type": "string",
+      "pattern": "^PB-[0-9]{3,}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Numeric major.minor.patch version, stored as a string so versions such as 1.10.0 are not truncated."
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity_default": {
+      "enum": ["low", "medium", "high", "critical"]
+    },
+    "mitre_techniques": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "description"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "type", "description"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": ["manual", "automated"]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "params": {
+            "type": "object"
+          },
+          "requires_approval": {
+            "type": "boolean"
+          },
+          "approval_role": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "decision_if": {
+            "type": "string",
+            "minLength": 1
+          },
+          "escalate_if": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rollback_if": {
+            "type": "string",
+            "minLength": 1
+          },
+          "on_failure": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "$ref": "#/$defs/stringList"
+          },
+          "completion_criteria": {
+            "$ref": "#/$defs/stringList"
+          },
+          "required_fields": {
+            "$ref": "#/$defs/stringList"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "automated"
+                }
+              },
+              "required": ["type"]
+            },
+            "then": {
+              "required": ["action"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "manual"
+                }
+              },
+              "required": ["type"]
+            },
+            "then": {
+              "not": {
+                "required": ["action"]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "requires_approval": {
+                  "const": true
+                }
+              },
+              "required": ["requires_approval"]
+            },
+            "then": {
+              "required": ["approval_role"]
+            }
+          }
+        ]
+      }
+    },
+    "post_incident": {
+      "$ref": "#/$defs/stringList"
+    }
+  },
+  "$defs": {
+    "stringList": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  }
+}

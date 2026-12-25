@@ -1,3 +1,4 @@
 audit_log.jsonl
 __pycache__/
 *.pyc
+.venv/

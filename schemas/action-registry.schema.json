@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Automation action registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "actions"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "actions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/action"
+      }
+    }
+  },
+  "$defs": {
+    "stringList": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "execution",
+        "implementation_status",
+        "parameters"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "execution": {
+          "enum": ["local", "external"]
+        },
+        "implementation_status": {
+          "enum": [
+            "dry_run_only",
+            "external_configuration_required",
+            "implemented"
+          ]
+        },
+        "script": {
+          "type": "string",
+          "pattern": "^scripts/[A-Za-z0-9_.-]+\\.py$"
+        },
+        "integration": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approval_required": {
+          "type": "boolean"
+        },
+        "approval_role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "parameters": {
+          "type": "object",
+          "description": "A valid JSON Schema describing the static params accepted by the playbook step."
+        },
+        "runtime_inputs": {
+          "$ref": "#/$defs/stringList",
+          "description": "Values an executor must supply at runtime; these are not static playbook params."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "execution": {
+                "const": "local"
+              }
+            },
+            "required": ["execution"]
+          },
+          "then": {
+            "required": ["script"],
+            "not": {
+              "required": ["integration"]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "execution": {
+                "const": "external"
+              }
+            },
+            "required": ["execution"]
+          },
+          "then": {
+            "required": ["integration"],
+            "not": {
+              "required": ["script"]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "approval_required": {
+                "const": true
+              }
+            },
+            "required": ["approval_required"]
+          },
+          "then": {
+            "required": ["approval_role"]
+          }
+        }
+      ]
+    }
+  }
+}
